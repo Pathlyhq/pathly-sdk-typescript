@@ -7,12 +7,29 @@
 
 import { APIError, parseApiError } from "./errors.js";
 import type {
+  Account,
+  Incident,
+  IncidentUpdate,
+  ListRunsOptions,
+  ListScenariosOptions,
   MaintenanceWindow,
   MaintenanceWindowInput,
+  Member,
+  Run,
+  RunTrigger,
   Scenario,
   ScenarioInput,
+  Settings,
+  SettingsUpdate,
+  SlaStatus,
   SlaTarget,
   SlaTargetInput,
+  Space,
+  SpaceInput,
+  SpaceList,
+  StatusPage,
+  StatusPageInput,
+  StatusPageUpdate,
   Webhook,
   WebhookInput,
 } from "./types.js";
@@ -297,8 +314,13 @@ export class Client {
     });
   }
 
-  async listScenarios(): Promise<Scenario[]> {
-    return this.listPaged<Scenario>("/v1/scenarios");
+  /** All scenarios, or those of one Space with `{ spaceId }`. */
+  async listScenarios(options: ListScenariosOptions = {}): Promise<Scenario[]> {
+    const filters: Record<string, string> = {};
+    if (options.spaceId) {
+      filters.space_id = options.spaceId;
+    }
+    return this.listPaged<Scenario>("/v1/scenarios", filters);
   }
 
   /** Mute or unmute. Pass `null` / omit to clear the mute. */
@@ -314,6 +336,150 @@ export class Client {
         expectJson: false,
       },
     );
+  }
+
+  /** Use the last successful run as the comparison baseline of the scenario. */
+  async setScenarioBaseline(
+    scenarioId: string,
+  ): Promise<{ ok: boolean; baselineRunId: string }> {
+    return this.request("POST", `/v1/scenarios/${esc(scenarioId)}/baseline`);
+  }
+
+  // ------------------------------------------------------------------- Runs
+
+  /** Queue a run now. Poll `listRuns({ scenarioId })` or `getRun` for the verdict. */
+  async runScenario(scenarioId: string): Promise<RunTrigger> {
+    return this.request<RunTrigger>(
+      "POST",
+      `/v1/scenarios/${esc(scenarioId)}/run`,
+    );
+  }
+
+  /** Runs, most recent first, across every page. */
+  async listRuns(options: ListRunsOptions = {}): Promise<Run[]> {
+    const filters: Record<string, string> = {};
+    if (options.scenarioId) {
+      filters.scenarioId = options.scenarioId;
+    }
+    return this.listPaged<Run>("/v1/runs", filters);
+  }
+
+  /** One run, its verdict and, on failure, a signed screenshot link. */
+  async getRun(runId: string): Promise<Run> {
+    return this.request<Run>("GET", `/v1/runs/${esc(runId)}`);
+  }
+
+  // -------------------------------------------------------------- Incidents
+
+  /** Incidents, most recent first, across every page. */
+  async listIncidents(): Promise<Incident[]> {
+    return this.listPaged<Incident>("/v1/incidents");
+  }
+
+  /** Resolve or reopen an incident, or write and publish its postmortem. */
+  async updateIncident(
+    incidentId: string,
+    data: IncidentUpdate,
+  ): Promise<Incident> {
+    const out = await this.request<{ item: Incident }>(
+      "PATCH",
+      `/v1/incidents/${esc(incidentId)}`,
+      { body: omitUndefined(data) },
+    );
+    return out.item;
+  }
+
+  // ---------------------------------------------------------------- Members
+
+  /** Organization members (read only: invitations stay in the console). */
+  async listMembers(): Promise<Member[]> {
+    return this.listAll<Member>("/v1/members");
+  }
+
+  // ----------------------------------------------------------------- Spaces
+
+  /** Active Spaces and the plan limit (`maxSpaces`). */
+  async listSpaces(): Promise<SpaceList> {
+    const out = await this.request<SpaceList>("GET", "/v1/spaces");
+    return { items: out.items ?? [], maxSpaces: out.maxSpaces ?? null };
+  }
+
+  async createSpace(data: SpaceInput & { name: string }): Promise<Space> {
+    return this.request<Space>("POST", "/v1/spaces", {
+      body: omitUndefined(data),
+    });
+  }
+
+  /** One Space with the ids of its scenarios (`scenarioIds`). */
+  async getSpace(spaceId: string): Promise<Space> {
+    return this.request<Space>("GET", `/v1/spaces/${esc(spaceId)}`);
+  }
+
+  async updateSpace(spaceId: string, data: SpaceInput): Promise<Space> {
+    return this.request<Space>("PATCH", `/v1/spaces/${esc(spaceId)}`, {
+      body: omitUndefined(data),
+    });
+  }
+
+  /** Archive a Space. Its scenarios stay in the organization. */
+  async archiveSpace(spaceId: string): Promise<void> {
+    await this.request("DELETE", `/v1/spaces/${esc(spaceId)}`, {
+      expectJson: false,
+    });
+  }
+
+  // ----------------------------------------------------------- Status pages
+
+  async listStatusPages(): Promise<StatusPage[]> {
+    return this.listAll<StatusPage>("/v1/status-pages");
+  }
+
+  /** Create the organization page, or a Space page with `spaceId`. */
+  async createStatusPage(
+    data: StatusPageInput,
+    idempotencyKey?: string,
+  ): Promise<StatusPage> {
+    return this.request<StatusPage>("POST", "/v1/status-pages", {
+      body: omitUndefined(data),
+      idempotencyKey: idempotencyKey ?? newIdempotencyKey(),
+    });
+  }
+
+  async getStatusPage(pageId: string): Promise<StatusPage> {
+    return this.request<StatusPage>("GET", `/v1/status-pages/${esc(pageId)}`);
+  }
+
+  /** Publish, unpublish or rename a status page. */
+  async updateStatusPage(
+    pageId: string,
+    data: StatusPageUpdate,
+  ): Promise<StatusPage> {
+    return this.request<StatusPage>(
+      "PATCH",
+      `/v1/status-pages/${esc(pageId)}`,
+      { body: omitUndefined(data) },
+    );
+  }
+
+  // ------------------------------------------------------ Settings, account
+
+  async getSettings(): Promise<Settings> {
+    const out = await this.request<{ settings: Settings }>("GET", "/v1/settings");
+    return out.settings;
+  }
+
+  async updateSettings(data: SettingsUpdate): Promise<Settings> {
+    const out = await this.request<{ settings: Settings }>(
+      "PATCH",
+      "/v1/settings",
+      { body: omitUndefined(data) },
+    );
+    return out.settings;
+  }
+
+  /** Organization, plan and quotas (or the Space of a Space key). */
+  async getAccount(): Promise<Account> {
+    return this.request<Account>("GET", "/v1/account");
   }
 
   // ---------------------------------------------------- Maintenance windows
@@ -344,7 +510,7 @@ export class Client {
   }
 
   async listMaintenanceWindows(): Promise<MaintenanceWindow[]> {
-    return this.listPaged<MaintenanceWindow>("/v1/maintenance-windows");
+    return this.listAll<MaintenanceWindow>("/v1/maintenance-windows");
   }
 
   // --------------------------------------------------------------- Webhooks
@@ -374,7 +540,7 @@ export class Client {
   }
 
   async listWebhooks(): Promise<Webhook[]> {
-    return this.listPaged<Webhook>("/v1/webhooks");
+    return this.listAll<Webhook>("/v1/webhooks");
   }
 
   // ------------------------------------------------------------ SLA targets
@@ -400,16 +566,30 @@ export class Client {
   }
 
   async listSlaTargets(): Promise<SlaTarget[]> {
-    return this.listPaged<SlaTarget>("/v1/sla-targets");
+    return this.listAll<SlaTarget>("/v1/sla-targets");
+  }
+
+  /** Every SLA objective with its measured uptime and error budget. */
+  async getSla(): Promise<SlaStatus[]> {
+    return this.listAll<SlaStatus>("/v1/sla");
   }
 
   // -------------------------------------------------------------- Pagination
 
-  private async listPaged<T>(base: string): Promise<T[]> {
+  /** Lists the API returns whole, without `limit` or `cursor`. */
+  private async listAll<T>(path: string): Promise<T[]> {
+    const out = await this.request<{ items?: T[] }>("GET", path);
+    return out.items ?? [];
+  }
+
+  private async listPaged<T>(
+    base: string,
+    filters: Record<string, string> = {},
+  ): Promise<T[]> {
     const items: T[] = [];
     let cursor = "";
     for (let page = 0; page < MAX_PAGES; page++) {
-      const query = new URLSearchParams({ limit: String(PAGE_SIZE) });
+      const query = new URLSearchParams({ ...filters, limit: String(PAGE_SIZE) });
       if (cursor) {
         query.set("cursor", cursor);
       }

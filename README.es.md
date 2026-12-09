@@ -45,40 +45,73 @@ import { Client } from "@pathly/sdk";
 
 const client = new Client({ token: process.env.PATHLY_API_TOKEN! });
 
+// Un Espacio por cliente, sitio o aplicación.
+const space = await client.createSpace({ name: "Acme Shop", kind: "client" });
+
 const scenario = await client.createScenario({
-  name: "Home page",
+  name: "Página de inicio",
   url: "https://shop.example.com/",
   intervalSec: 300,
-  expectText: "Our products",
+  expectText: "Nuestros productos",
+  spaceId: space.id,
 });
 
-await client.muteScenario(scenario.id, "2026-10-01T00:00:00Z");
+// Ejecutar ahora y leer el veredicto.
+await client.runScenario(scenario.id);
+const [run] = await client.listRuns({ scenarioId: scenario.id });
+console.log(run?.status, run?.latency_ms);
 
-const webhook = await client.createWebhook({
-  url: "https://hooks.example.com/pathly",
-  events: ["run.failed", "run.recovered"],
-});
-// Store webhook.secret once — it is only returned on create.
+// Cerrar un incidente con un informe público.
+const open = (await client.listIncidents()).filter((i) => i.status === "open");
+if (open[0]) {
+  await client.updateIncident(open[0].id, {
+    status: "resolved",
+    postmortem: "Caché CDN purgada, pago restablecido a las 14:05.",
+    publicPostmortem: true,
+  });
+}
 
+// Publicar la página de estado del Espacio.
+const page = await client.createStatusPage({ spaceId: space.id });
+await client.updateStatusPage(page.id, { public: true });
+
+// Objetivo SLA, luego disponibilidad medida y presupuesto de error.
 await client.upsertSlaTarget({
   monitorId: scenario.id,
-  name: "Checkout — 99.9 %",
+  name: "Página de inicio — 99,9 %",
   objectivePct: 99.9,
   windowDays: 30,
-  excludeMaintenance: true,
 });
+console.log(await client.getSla());
+
+// Plan, cuotas, ajustes y miembros.
+const account = await client.getAccount();
+console.log(account.plan.name, account.quotas.flow);
+await client.updateSettings({ alertEmails: ["ops@example.com"] });
+console.log(await client.listMembers());
 ```
 
 ## Recursos
 
 | Recurso | Métodos |
 |---|---|
-| Escenario | `createScenario`, `getScenario`, `updateScenario`, `deleteScenario`, `listScenarios`, `muteScenario` |
-| Webhook | `createWebhook`, `getWebhook`, `deleteWebhook`, `listWebhooks` (sin PATCH; secret solo en create) |
+| Escenario | `createScenario`, `getScenario`, `updateScenario`, `deleteScenario`, `listScenarios({ spaceId })`, `muteScenario`, `setScenarioBaseline` |
+| Ejecución | `runScenario`, `listRuns({ scenarioId })`, `getRun` (enlace firmado a la captura del paso fallido) |
+| Incident | `listIncidents`, `updateIncident` (cerrar, reabrir, informe, publicar) |
+| Espacio | `createSpace`, `getSpace`, `updateSpace`, `archiveSpace`, `listSpaces` |
+| Página de estado | `createStatusPage`, `getStatusPage`, `updateStatusPage`, `listStatusPages` |
+| SLA | `getSla` (medición), `upsertSlaTarget` (PUT), `getSlaTarget`, `deleteSlaTarget`, `listSlaTargets` |
+| Ajustes | `getSettings`, `updateSettings` |
+| Cuenta | `getAccount` (organización, plan, cuotas) |
+| Miembro | `listMembers` (solo lectura) |
+| Webhook | `createWebhook`, `getWebhook`, `deleteWebhook`, `listWebhooks` (sin PATCH; secreto solo al crear) |
 | Ventana de mantenimiento | `createMaintenanceWindow`, `getMaintenanceWindow`, `deleteMaintenanceWindow`, `listMaintenanceWindows` |
-| Objetivo SLA | `upsertSlaTarget` (PUT), `getSlaTarget`, `deleteSlaTarget`, `listSlaTargets` |
 
-Las creaciones envían un `Idempotency-Key` (UUID generado automáticamente salvo que pase uno). Los fallos transitorios (`429`, `5xx`, red) se reintentan hasta **4** veces, respetando `Retry-After` (tope de **90 s**).
+Los escenarios llevan `spaceId`: al crear o modificar para archivar un escenario en un Espacio, `null` para sacarlo. Las ejecuciones e incidentes conservan los nombres de campo de la API en snake_case (`monitor_id`, `latency_ms`, `opened_at`).
+
+Las creaciones envían una `Idempotency-Key` (UUID automático salvo que pases una). Los fallos transitorios (`429`, `5xx`, red) se reintentan hasta **4** veces, respetando `Retry-After` (máximo **90 s**).
+
+Los tests ejecutan el SDK contra un servidor simulado a partir del contrato OpenAPI de la API (`test/fixtures/openapi.json`): una llamada ausente del contrato hace fallar la CI.
 
 ## Errores
 
@@ -122,7 +155,7 @@ try {
 | | |
 |---|---|
 | **Empresa** | Pathly |
-| **Autor** | Simon Raynaud / keyral |
+| **Autor** | Pathly |
 
 Véase [AUTHORS](AUTHORS).
 
