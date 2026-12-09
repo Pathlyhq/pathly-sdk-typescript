@@ -1,12 +1,6 @@
 # @pathly/sdk
 
-**This published package is provision-only 0.1.** It creates and updates
-scenarios, webhooks and SLA targets. It does not trigger runs or read results.
-Developers who need `runScenario` / `getRun` / `listRuns` must use the official
-monorepo package `@pathly/sdk` (`pathly/packages/sdk-ts`). Do not expect this
-0.1 API to grow.
-
-Official TypeScript / JavaScript SDK for the [Pathly](https://pathlyhq.com/en?utm_source=github&utm_medium=readme&utm_campaign=pathly-sdk-typescript) public `/v1` API (provisioning surface).
+Official TypeScript / JavaScript SDK for the [Pathly](https://pathlyhq.com/en?utm_source=github&utm_medium=readme&utm_campaign=pathly-sdk-typescript) public `/v1` API: scenarios, runs, incidents, Spaces, status pages, SLA, settings, account and members.
 
 **English** · [Français](README.fr.md) · [Español](README.es.md)
 
@@ -51,49 +45,73 @@ import { Client } from "@pathly/sdk";
 
 const client = new Client({ token: process.env.PATHLY_API_TOKEN! });
 
+// One Space per client, site or application.
+const space = await client.createSpace({ name: "Acme Shop", kind: "client" });
+
 const scenario = await client.createScenario({
   name: "Home page",
   url: "https://shop.example.com/",
   intervalSec: 300,
   expectText: "Our products",
+  spaceId: space.id,
 });
 
-const chain = await client.createScenario({
-  name: "Login then /me",
-  intervalSec: 300,
-  httpChain: [
-    { method: "POST", url: "https://api.example.com/login", assertStatus: 200 },
-    { method: "GET", url: "https://api.example.com/me", assertStatus: 200 },
-  ],
-});
+// Run it now, then read the verdict.
+await client.runScenario(scenario.id);
+const [run] = await client.listRuns({ scenarioId: scenario.id });
+console.log(run?.status, run?.latency_ms);
 
-await client.muteScenario(scenario.id, "2026-10-01T00:00:00Z");
+// Close an incident with a public postmortem.
+const open = (await client.listIncidents()).filter((i) => i.status === "open");
+if (open[0]) {
+  await client.updateIncident(open[0].id, {
+    status: "resolved",
+    postmortem: "CDN cache purged, checkout back at 14:05.",
+    publicPostmortem: true,
+  });
+}
 
-const webhook = await client.createWebhook({
-  url: "https://hooks.example.com/pathly",
-  events: ["run.failed", "run.recovered"],
-});
-// Store webhook.secret once — it is only returned on create.
+// Publish the status page of the Space.
+const page = await client.createStatusPage({ spaceId: space.id });
+await client.updateStatusPage(page.id, { public: true });
 
+// SLA objective, then its measured uptime and error budget.
 await client.upsertSlaTarget({
   monitorId: scenario.id,
-  name: "Checkout — 99.9 %",
+  name: "Home page — 99.9 %",
   objectivePct: 99.9,
   windowDays: 30,
-  excludeMaintenance: true,
 });
+console.log(await client.getSla());
+
+// Plan, quotas, settings and members.
+const account = await client.getAccount();
+console.log(account.plan.name, account.quotas.flow);
+await client.updateSettings({ alertEmails: ["ops@example.com"] });
+console.log(await client.listMembers());
 ```
 
 ## Resources
 
 | Resource | Methods |
 |---|---|
-| Scenario | `createScenario`, `getScenario`, `updateScenario`, `deleteScenario`, `listScenarios`, `muteScenario` |
+| Scenario | `createScenario`, `getScenario`, `updateScenario`, `deleteScenario`, `listScenarios({ spaceId })`, `muteScenario`, `setScenarioBaseline` |
+| Run | `runScenario`, `listRuns({ scenarioId })`, `getRun` (signed screenshot link of a failed step) |
+| Incident | `listIncidents`, `updateIncident` (resolve, reopen, postmortem, publish) |
+| Space | `createSpace`, `getSpace`, `updateSpace`, `archiveSpace`, `listSpaces` |
+| Status page | `createStatusPage`, `getStatusPage`, `updateStatusPage`, `listStatusPages` |
+| SLA | `getSla` (measured), `upsertSlaTarget` (PUT), `getSlaTarget`, `deleteSlaTarget`, `listSlaTargets` |
+| Settings | `getSettings`, `updateSettings` |
+| Account | `getAccount` (organization, plan, quotas) |
+| Member | `listMembers` (read only) |
 | Webhook | `createWebhook`, `getWebhook`, `deleteWebhook`, `listWebhooks` (no PATCH; secret only on create) |
 | Maintenance window | `createMaintenanceWindow`, `getMaintenanceWindow`, `deleteMaintenanceWindow`, `listMaintenanceWindows` |
-| SLA target | `upsertSlaTarget` (PUT), `getSlaTarget`, `deleteSlaTarget`, `listSlaTargets` |
+
+Scenarios carry `spaceId`: set it on create or update to file a scenario in a Space, `null` to take it out. Runs and incidents keep the API's snake_case field names (`monitor_id`, `latency_ms`, `opened_at`).
 
 Creates send an `Idempotency-Key` (auto-generated UUID unless you pass one). Transient failures (`429`, `5xx`, network) retry up to **4** attempts, honouring `Retry-After` (capped at **90 s**).
+
+The test suite runs the SDK against a server simulated from the API's OpenAPI contract (`test/fixtures/openapi.json`): a call the contract does not describe fails the build.
 
 ## Errors
 
@@ -137,7 +155,7 @@ try {
 | | |
 |---|---|
 | **Company** | Pathly |
-| **Author** | Simon Raynaud / keyral |
+| **Author** | Pathly |
 
 See [AUTHORS](AUTHORS).
 

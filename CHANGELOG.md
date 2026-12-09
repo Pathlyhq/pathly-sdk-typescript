@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.0 — 2026-12-09
+
+### Added
+
+- Runs: `runScenario`, `listRuns({ scenarioId })`, `getRun` (verdict and signed screenshot link of the failed step).
+- Incidents: `listIncidents`, `updateIncident` (resolve, reopen, write and publish the postmortem).
+- Spaces: `createSpace`, `getSpace`, `updateSpace`, `archiveSpace`, `listSpaces`.
+- Status pages: `createStatusPage`, `getStatusPage`, `updateStatusPage`, `listStatusPages`.
+- Settings (`getSettings`, `updateSettings`), account (`getAccount`), members (`listMembers`), measured SLA (`getSla`), `setScenarioBaseline`.
+- `spaceId` on scenarios (create, update, read) and `listScenarios({ spaceId })` (pathly#256).
+- Contract tests: the SDK runs against a server simulated from the API OpenAPI contract.
+
+### Fixed
+
+- `listWebhooks`, `listMaintenanceWindows` and `listSlaTargets` no longer send `limit` and `cursor`, which these routes do not take.
+
+### Changed
+
+- Package author is now Pathly.
+
 ## 0.1.1 — 2026-09-26
 
 - `ScenarioInput.httpChain` for Chain hops (`httpChain` on `/v1/scenarios`).

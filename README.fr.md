@@ -42,40 +42,73 @@ import { Client } from "@pathly/sdk";
 
 const client = new Client({ token: process.env.PATHLY_API_TOKEN! });
 
+// Un Espace par client, site ou application.
+const space = await client.createSpace({ name: "Acme Shop", kind: "client" });
+
 const scenario = await client.createScenario({
   name: "Page d’accueil",
   url: "https://shop.example.com/",
   intervalSec: 300,
   expectText: "Nos produits",
+  spaceId: space.id,
 });
 
-await client.muteScenario(scenario.id, "2026-10-01T00:00:00Z");
+// Lancer maintenant, puis lire le verdict.
+await client.runScenario(scenario.id);
+const [run] = await client.listRuns({ scenarioId: scenario.id });
+console.log(run?.status, run?.latency_ms);
 
-const webhook = await client.createWebhook({
-  url: "https://hooks.example.com/pathly",
-  events: ["run.failed", "run.recovered"],
-});
-// Conserver webhook.secret une seule fois — il n’est renvoyé qu’à la création.
+// Clore un incident avec un constat public.
+const open = (await client.listIncidents()).filter((i) => i.status === "open");
+if (open[0]) {
+  await client.updateIncident(open[0].id, {
+    status: "resolved",
+    postmortem: "Cache CDN purgé, paiement rétabli à 14 h 05.",
+    publicPostmortem: true,
+  });
+}
 
+// Publier la page de statut de l’Espace.
+const page = await client.createStatusPage({ spaceId: space.id });
+await client.updateStatusPage(page.id, { public: true });
+
+// Objectif SLA, puis disponibilité mesurée et budget d’erreur.
 await client.upsertSlaTarget({
   monitorId: scenario.id,
-  name: "Checkout — 99,9 %",
+  name: "Page d’accueil — 99,9 %",
   objectivePct: 99.9,
   windowDays: 30,
-  excludeMaintenance: true,
 });
+console.log(await client.getSla());
+
+// Offre, quotas, réglages et membres.
+const account = await client.getAccount();
+console.log(account.plan.name, account.quotas.flow);
+await client.updateSettings({ alertEmails: ["ops@example.com"] });
+console.log(await client.listMembers());
 ```
 
 ## Ressources
 
 | Ressource | Méthodes |
 |---|---|
-| Scénario | `createScenario`, `getScenario`, `updateScenario`, `deleteScenario`, `listScenarios`, `muteScenario` |
+| Scénario | `createScenario`, `getScenario`, `updateScenario`, `deleteScenario`, `listScenarios({ spaceId })`, `muteScenario`, `setScenarioBaseline` |
+| Exécution | `runScenario`, `listRuns({ scenarioId })`, `getRun` (lien signé vers la capture de l’étape en échec) |
+| Incident | `listIncidents`, `updateIncident` (clore, rouvrir, constat, publication) |
+| Espace | `createSpace`, `getSpace`, `updateSpace`, `archiveSpace`, `listSpaces` |
+| Page de statut | `createStatusPage`, `getStatusPage`, `updateStatusPage`, `listStatusPages` |
+| SLA | `getSla` (mesure), `upsertSlaTarget` (PUT), `getSlaTarget`, `deleteSlaTarget`, `listSlaTargets` |
+| Réglages | `getSettings`, `updateSettings` |
+| Compte | `getAccount` (organisation, offre, quotas) |
+| Membre | `listMembers` (lecture seule) |
 | Webhook | `createWebhook`, `getWebhook`, `deleteWebhook`, `listWebhooks` (pas de PATCH ; secret uniquement à la création) |
 | Fenêtre de maintenance | `createMaintenanceWindow`, `getMaintenanceWindow`, `deleteMaintenanceWindow`, `listMaintenanceWindows` |
-| Objectif SLA | `upsertSlaTarget` (PUT), `getSlaTarget`, `deleteSlaTarget`, `listSlaTargets` |
+
+Les scénarios portent `spaceId` : à la création ou en modification pour ranger un scénario dans un Espace, `null` pour l’en sortir. Les exécutions et incidents gardent les noms de champs de l’API en snake_case (`monitor_id`, `latency_ms`, `opened_at`).
 
 Les créations envoient une `Idempotency-Key` (UUID auto sauf si vous en fournissez une). Les échecs transitoires (`429`, `5xx`, réseau) sont retentés jusqu’à **4** fois, en respectant `Retry-After` (plafond **90 s**).
+
+Les tests exécutent le SDK contre un serveur simulé à partir du contrat OpenAPI de l’API (`test/fixtures/openapi.json`) : un appel absent du contrat fait échouer la CI.
 
 ## Erreurs
 
@@ -119,7 +152,7 @@ try {
 | | |
 |---|---|
 | **Entreprise** | Pathly |
-| **Auteur** | Simon Raynaud / keyral |
+| **Auteur** | Pathly |
 
 Voir [AUTHORS](AUTHORS).
 
