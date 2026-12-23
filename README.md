@@ -1,5 +1,11 @@
 # @pathly/sdk
 
+> **Pathly V7: this repository is frozen at 0.2. Install `@pathly/sdk` 1.x (`npm install @pathly/sdk`).**
+> Version 1 adds site discovery, suggested checks, scenario activation, replay
+> after a deployment, site status, monthly report and variants, with types
+> generated from the API contract. `Client` becomes `PathlyClient`, and `APIError`
+> becomes `PathlyApiError`. The examples below are for 0.2 (`npm install @pathly/sdk@0.2`).
+
 Official TypeScript / JavaScript SDK for the [Pathly](https://pathlyhq.com/en?utm_source=github&utm_medium=readme&utm_campaign=pathly-sdk-typescript) public `/v1` API: scenarios, runs, incidents, Spaces, status pages, SLA, settings, account and members.
 
 **English** · [Français](README.fr.md) · [Español](README.es.md)
@@ -19,7 +25,7 @@ Official TypeScript / JavaScript SDK for the [Pathly](https://pathlyhq.com/en?ut
 ## Install
 
 ```bash
-npm install @pathly/sdk
+npm install @pathly/sdk@0.2
 ```
 
 Requires Node.js 18+ (built-in `fetch`).
