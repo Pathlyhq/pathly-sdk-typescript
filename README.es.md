@@ -1,5 +1,12 @@
 # @pathly/sdk
 
+> **Pathly V7: este repositorio queda congelado en 0.2. Instale `@pathly/sdk` 1.x (`npm install @pathly/sdk`).**
+> La versión 1 añade el descubrimiento de un sitio, las verificaciones propuestas,
+> la activación de un escenario, la nueva ejecución tras una puesta en línea, el
+> estado del sitio, el balance mensual y las variantes, con tipos generados desde el
+> contrato de la API. `Client` pasa a ser `PathlyClient` y `APIError`, `PathlyApiError`.
+> Los ejemplos de abajo son para la 0.2 (`npm install @pathly/sdk@0.2`).
+
 [English](README.md) · [Français](README.fr.md) · **Español**
 
 
@@ -19,7 +26,7 @@ SDK oficial TypeScript / JavaScript para la API pública [Pathly](https://pathly
 ## Instalación
 
 ```bash
-npm install @pathly/sdk
+npm install @pathly/sdk@0.2
 ```
 
 Requiere Node.js 18+ (`fetch` integrado).

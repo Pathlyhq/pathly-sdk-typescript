@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Deprecated
+
+- This repository stays at 0.2. `@pathly/sdk` 1.x covers the Pathly V7 routes; nothing is published on npm from here anymore.
+
 ## 0.2.0 — 2026-12-09
 
 ### Added
