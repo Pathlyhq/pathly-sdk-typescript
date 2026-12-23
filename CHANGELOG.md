@@ -6,6 +6,18 @@
 
 - This repository stays at 0.2. `@pathly/sdk` 1.x covers the Pathly V7 routes; nothing is published on npm from here anymore.
 
+## [0.3.0](https://github.com/Pathlyhq/pathly-sdk-typescript/compare/v0.2.0...v0.3.0) (2026-12-23)
+
+
+### Features
+
+* runs, incidents, Spaces, status pages, settings, account, members and SLA (0.2.0) ([#3](https://github.com/Pathlyhq/pathly-sdk-typescript/issues/3)) ([8a6283e](https://github.com/Pathlyhq/pathly-sdk-typescript/commit/8a6283eaa5bc6b012f0f49ea523c2fbc492173df))
+
+
+### Bug Fixes
+
+* publish under npm scope [@pathly](https://github.com/pathly) (account pathly) ([df3a542](https://github.com/Pathlyhq/pathly-sdk-typescript/commit/df3a542fe8363fea25882e9b4cc2d8adfb7c6697))
+
 ## 0.2.0 — 2026-12-09
 
 ### Added
